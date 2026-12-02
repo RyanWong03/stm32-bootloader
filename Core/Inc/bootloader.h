@@ -4,9 +4,15 @@
 #include "stm32f4xx_hal.h"
 #include "stdbool.h"
 
-#define APP_START_ADDR   0x08010000
-#define FLASH_END_ADDR   0x08080000
-#define RAM_START_ADDR   0x20000000
-#define RAM_END_ADDR     0x20020000
+#define APP_HEADER_ADDR  0x08010000U
+#define APP_HEADER_SIZE  0x200U
+#define APP_START_ADDR   0x08010200U
+#define FLASH_END_ADDR   0x08080000U
+#define FLASH_SIZE       0x00006FE00
+#define RAM_START_ADDR   0x20000000U
+#define RAM_END_ADDR     0x20020000U
+
+#define MAGIC_NUMBER 0x1F2E3D4CU
+#define HEADER_VERSION 1U
 
 #endif
