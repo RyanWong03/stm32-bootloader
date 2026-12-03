@@ -86,7 +86,6 @@ uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len);
 void bootloader_main() {
   bool app_is_valid = check_if_app_valid();
   if(app_is_valid) jump_to_app();
-  //TODO: Maybe print an error that app failed to jump, or illuminate red LED if possible (LED2 is only green I think).
 }
 
 /**

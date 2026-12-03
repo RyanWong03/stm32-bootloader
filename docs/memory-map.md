@@ -26,3 +26,4 @@ the bootloader.
 ## Sources
 - STM32F446 reference manual, RM0390, Table 4 (flash module organization)
 - [Silicon Labs: memory space for bootloading](https://docs.silabs.com/connect-stack/latest/bootloader-fundamentals/03-memory-space-for-bootloading)
+- [PPP in HDLC-like Framing](https://datatracker.ietf.org/doc/html/rfc1662)
