@@ -2,7 +2,7 @@
 
 A custom bootloader for STM32, written in C, that updates firmware over UART and only boots an application it has verified.
 
-> **Status:** Bootloader jumps to the application; next up: image header and CRC check.
+> **Status:** The bootloader verifies the application's header and CRC32 before jumping to it, and refuses invalid images. Next up: firmware updates over UART.
 
 ## What it will do
 
@@ -15,7 +15,7 @@ On every reset, the bootloader runs first:
 ## Planned features
 
 - [x] Jump from the bootloader to a separate application
-- [ ] Image header with a CRC32 check, so a corrupted or incomplete image is never run
+- [x] Image header with a CRC32 check, so a corrupted or incomplete image is never run
 - [ ] Firmware update over UART with a simple framed protocol
 - [ ] Host tool on the PC to send firmware images
 - [ ] Recovery from an interrupted update (the bootloader stays in update mode until a good image arrives)
