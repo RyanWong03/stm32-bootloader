@@ -1,4 +1,5 @@
 #include "bootloader.h"
+#include "main.h"
 
 extern UART_HandleTypeDef huart2;
 
@@ -77,6 +78,8 @@ void jump_to_app();
 bool check_if_app_valid();
 uint32_t crc32(unsigned char *cp, int len);
 uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len);
+void run_update_mode();
+bool is_user_button_pressed(uint32_t window_ms);
 
 /**
  * @brief Main bootloader function
@@ -84,8 +87,15 @@ uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len);
  * 
  */
 void bootloader_main() {
-  bool app_is_valid = check_if_app_valid();
-  if(app_is_valid) jump_to_app();
+  if (!check_if_app_valid() || is_user_button_pressed(5000)) {
+    uint8_t msg[] = "Entering update mode...\r\n";
+    HAL_UART_Transmit(&huart2, msg, sizeof(msg) - 1, HAL_MAX_DELAY);
+    run_update_mode();
+  } else {
+    uint8_t msg[] = "Valid app detected in flash, and USER button was not pressed. Jumping to app...\r\n";
+    HAL_UART_Transmit(&huart2, msg, sizeof(msg) - 1, HAL_MAX_DELAY);
+    jump_to_app();
+  }
 }
 
 /**
@@ -123,8 +133,6 @@ bool check_if_app_valid() {
     return false;
   }
 
-  uint8_t success_msg[] = "App is valid. Jumping to app...\r\n";
-  HAL_UART_Transmit(&huart2, success_msg, sizeof(success_msg) - 1, HAL_MAX_DELAY);
   return true;
 }
 
@@ -203,4 +211,24 @@ uint32_t crc32(unsigned char *cp, int len) {
 uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len) {
   while (len--) fcs = (((fcs) >> 8) ^ fcstab_32[((fcs) ^ (*cp++)) & 0xff]);
   return (fcs);
+}
+
+/**
+ * @brief waits to check if the USER button was pressed within a pre-determined window
+ *
+ * @param window_ms millisecond window to press the button
+ * @return bool true for button pressed; false for button not pressed
+ */
+bool is_user_button_pressed(uint32_t window_ms) {
+  uint32_t start = HAL_GetTick();
+
+  while (HAL_GetTick() - start < window_ms) {
+    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET) return true;
+  }
+
+  return false;
+}
+
+void run_update_mode() {
+
 }
