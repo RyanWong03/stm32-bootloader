@@ -240,14 +240,24 @@ void run_update_mode() {
   uint8_t packet_buf[MAX_PACKET_LENGTH];
   uint8_t max_retries = 5;
 
-  int16_t packet_length = read_packet(packet_buf);
+  int16_t packet_length;
+
+  const char *msg = "";
 
   for (int i = 0; i < max_retries; i++) {
     packet_length = read_packet(packet_buf);
     if (packet_length >= 0) break;
+    else {
+      msg = "Packet failed to send. Try again.\r\n";
+      HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+    }
   }
 
-  if (packet_length < 0) return;
+  if (packet_length < 0) {
+    msg = "Packet failed to send too many times. Exiting.\r\n";
+    HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+    return;
+  }
 }
 
 /**
@@ -263,14 +273,14 @@ int16_t read_packet(uint8_t *buf) {
 
   //Read start byte
   const char *msg = "Waiting for start byte.\r\n";
-  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
   uint8_t start_byte;
   while (retry_counter < max_retries) {
     if (HAL_UART_Receive(&huart2, &start_byte, 1, max_timeout) == HAL_OK) {
       if (start_byte != PACKET_START_BYTE) {
         msg = "Invalid start byte received. Try again.\r\n";
-        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
         retry_counter++;
       } else break;
     } else retry_counter++;
@@ -282,14 +292,14 @@ int16_t read_packet(uint8_t *buf) {
 
   //Read type byte
   msg = "Waiting for type byte.\r\n";
-  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
   uint8_t type_byte;
   while (retry_counter < max_retries) {
     if (HAL_UART_Receive(&huart2, &type_byte, 1, max_timeout) == HAL_OK) {
       if ((type_byte != HEADER_TYPE_BYTE) && (type_byte != APP_CHUNK_TYPE_BYTE) && (type_byte != DONE_TYPE_BYTE)) {
         msg = "Invalid type byte received. Try again.\r\n";
-        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
         retry_counter++;
       } else break;
     } else retry_counter++;
@@ -300,7 +310,7 @@ int16_t read_packet(uint8_t *buf) {
 
   //Read seq byte
   msg = "Waiting for seq byte.\r\n";
-  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
   uint8_t seq_byte;
   while (retry_counter < max_retries) {
@@ -312,14 +322,14 @@ int16_t read_packet(uint8_t *buf) {
 
   //Read len bytes
   msg = "Waiting for len bytes.\r\n";
-  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
   uint16_t len_bytes;
   while (retry_counter < max_retries) {
     if (HAL_UART_Receive(&huart2, (uint8_t *)&len_bytes, 2, max_timeout) == HAL_OK) {
       if (len_bytes > MAX_PACKET_DATA_LENGTH) {
         msg = "Length too long. Try again.\r\n";
-        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
         retry_counter++;
       } else break;
     } else retry_counter++;
@@ -330,7 +340,7 @@ int16_t read_packet(uint8_t *buf) {
 
   //Read data bytes
   msg = "Waiting for data bytes.\r\n";
-  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
   uint8_t data[len_bytes];
   for (int i = 0; i < len_bytes; i++) {
@@ -346,7 +356,7 @@ int16_t read_packet(uint8_t *buf) {
 
   //Read CRC32 bytes
   msg = "Waiting for CRC32 bytes.\r\n";
-  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
   uint32_t crc32;
   while (retry_counter < max_retries) {
