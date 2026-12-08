@@ -1,5 +1,6 @@
 #include "bootloader.h"
 #include "main.h"
+#include <string.h>
 
 extern UART_HandleTypeDef huart2;
 
@@ -80,6 +81,7 @@ uint32_t crc32(unsigned char *cp, int len);
 uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len);
 void run_update_mode();
 bool is_user_button_pressed(uint32_t window_ms);
+int16_t read_packet(uint8_t *buf);
 
 /**
  * @brief Main bootloader function
@@ -193,7 +195,7 @@ void unitialize_peripherals() {
  * 
  * @param cp  Data pointer address
  * @param len length of data
- * @return uint32_t computed CRC32 of data
+ * @retval uint32_t computed CRC32 of data
  */
 uint32_t crc32(unsigned char *cp, int len) {
   return crc32_helper(0xffffffff, cp, len) ^ 0xffffffff;
@@ -206,7 +208,7 @@ uint32_t crc32(unsigned char *cp, int len) {
  * @param fcs starting frame check sequence 
  * @param cp  data pointer
  * @param len length of data
- * @return uint32_t frame check sequence
+ * @retval uint32_t frame check sequence
  */
 uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len) {
   while (len--) fcs = (((fcs) >> 8) ^ fcstab_32[((fcs) ^ (*cp++)) & 0xff]);
@@ -217,7 +219,7 @@ uint32_t crc32_helper(uint32_t fcs, unsigned char *cp, int len) {
  * @brief waits to check if the USER button was pressed within a pre-determined window
  *
  * @param window_ms millisecond window to press the button
- * @return bool true for button pressed; false for button not pressed
+ * @retval bool true for button pressed; false for button not pressed
  */
 bool is_user_button_pressed(uint32_t window_ms) {
   uint32_t start = HAL_GetTick();
@@ -229,6 +231,128 @@ bool is_user_button_pressed(uint32_t window_ms) {
   return false;
 }
 
+/**
+ * @brief allows user to upload new firmware to flash so bootloader can verify and jump to new app
+ *
+ * @retval none 
+ */
 void run_update_mode() {
+  uint8_t packet_buf[MAX_PACKET_LENGTH];
+  uint8_t max_retries = 5;
 
+  int16_t packet_length = read_packet(packet_buf);
+
+  for (int i = 0; i < max_retries; i++) {
+    packet_length = read_packet(packet_buf);
+    if (packet_length >= 0) break;
+  }
+
+  if (packet_length < 0) return;
+}
+
+/**
+ * @brief reads a packet from external source. Could be either the header packet or the app chunk packet.
+ *
+ * @param buf buffer to store the packet content into
+ * @retval int16_t length of packet (-1 for abortion)
+ */
+int16_t read_packet(uint8_t *buf) {
+  uint8_t max_retries = 5;
+  uint8_t retry_counter = 0;
+  uint16_t max_timeout = 2000;
+
+  //Read start byte
+  const char *msg = "Waiting for start byte.\r\n";
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+
+  uint8_t start_byte;
+  while (retry_counter < max_retries) {
+    if (HAL_UART_Receive(&huart2, &start_byte, 1, max_timeout) == HAL_OK) {
+      if (start_byte != PACKET_START_BYTE) {
+        msg = "Invalid start byte received. Try again.\r\n";
+        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+        retry_counter++;
+      } else break;
+    } else retry_counter++;
+  }
+
+  //Tried too many times and couldn't get the start byte; abort.
+  if (retry_counter >= max_retries) return -1;
+  retry_counter = 0;
+
+  //Read type byte
+  msg = "Waiting for type byte.\r\n";
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+
+  uint8_t type_byte;
+  while (retry_counter < max_retries) {
+    if (HAL_UART_Receive(&huart2, &type_byte, 1, max_timeout) == HAL_OK) {
+      if ((type_byte != HEADER_TYPE_BYTE) && (type_byte != APP_CHUNK_TYPE_BYTE) && (type_byte != DONE_TYPE_BYTE)) {
+        msg = "Invalid type byte received. Try again.\r\n";
+        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+        retry_counter++;
+      } else break;
+    } else retry_counter++;
+  }
+
+  if (retry_counter >= max_retries) return -1;
+  retry_counter = 0;
+
+  //Read seq byte
+  msg = "Waiting for seq byte.\r\n";
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+
+  uint8_t seq_byte;
+  while (retry_counter < max_retries) {
+    if (HAL_UART_Receive(&huart2, &seq_byte, 1, max_timeout) != HAL_OK) retry_counter++;
+  }
+
+  if (retry_counter >= max_retries) return -1;
+  retry_counter = 0;
+
+  //Read len bytes
+  msg = "Waiting for len bytes.\r\n";
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+
+  uint16_t len_bytes;
+  while (retry_counter < max_retries) {
+    if (HAL_UART_Receive(&huart2, (uint8_t *)&len_bytes, 2, max_timeout) == HAL_OK) {
+      if (len_bytes > MAX_PACKET_DATA_LENGTH) {
+        msg = "Length too long. Try again.\r\n";
+        HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+        retry_counter++;
+      } else break;
+    } else retry_counter++;
+  }
+
+  if (retry_counter >= max_retries) return -1;
+  retry_counter = 0;
+
+  //Read data bytes
+  msg = "Waiting for data bytes.\r\n";
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+
+  uint8_t data[len_bytes];
+  for (int i = 0; i < len_bytes; i++) {
+    while (retry_counter < max_retries) {
+      if (HAL_UART_Receive(&huart2, &data[i], 1, max_timeout) != HAL_OK) retry_counter++;
+      else break;
+    }
+
+    if (retry_counter >= max_retries) return -1;
+  }
+  
+  retry_counter = 0;
+
+  //Read CRC32 bytes
+  msg = "Waiting for CRC32 bytes.\r\n";
+  HAL_UART_Transmit(&huart2, (const uint8_t *)msg, strlen(msg) - 1, HAL_MAX_DELAY);
+
+  uint32_t crc32;
+  while (retry_counter < max_retries) {
+    if (HAL_UART_Receive(&huart2, (uint8_t *)&crc32, 4, max_timeout) != HAL_OK) retry_counter++;
+    else break;
+  }
+  
+  return 9 + len_bytes;
 }
