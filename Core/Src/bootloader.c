@@ -315,6 +315,7 @@ int16_t read_packet(uint8_t *buf) {
   uint8_t seq_byte;
   while (retry_counter < max_retries) {
     if (HAL_UART_Receive(&huart2, &seq_byte, 1, max_timeout) != HAL_OK) retry_counter++;
+    else break;
   }
 
   if (retry_counter >= max_retries) return -1;
@@ -363,6 +364,27 @@ int16_t read_packet(uint8_t *buf) {
     if (HAL_UART_Receive(&huart2, (uint8_t *)&crc32, 4, max_timeout) != HAL_OK) retry_counter++;
     else break;
   }
+
+  if (retry_counter >= max_retries) return -1;
   
-  return 9 + len_bytes;
+  int16_t i = 0;
+  buf[i++] = start_byte;
+  buf[i++] = type_byte;
+  buf[i++] = seq_byte;
+
+  // 2-byte length, little-endian (swap the two lines for big-endian)
+  buf[i++] = (uint8_t)(len_bytes & 0xFF);
+  buf[i++] = (uint8_t)(len_bytes >> 8);
+
+  // payload: copy the bytes data points to, not the pointer itself
+  memcpy(&buf[i], data, len_bytes);
+  i += len_bytes;
+
+  // 4-byte CRC, little-endian
+  buf[i++] = (uint8_t)(crc32);
+  buf[i++] = (uint8_t)(crc32 >> 8);
+  buf[i++] = (uint8_t)(crc32 >> 16);
+  buf[i++] = (uint8_t)(crc32 >> 24);
+
+  return i;
 }
